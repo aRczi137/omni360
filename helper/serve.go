@@ -11,9 +11,10 @@ import (
 	"strings"
 )
 
-func registerHandlers(mux *http.ServeMux, s *store, p *pairing, q *pcQueue) {
+func registerHandlers(mux *http.ServeMux, s *store, p *pairing, q *pcQueue, dashToken string) {
 	mux.HandleFunc("/pair/request", p.handleRequest)
 	mux.HandleFunc("/pair/wait", p.handleWait)
+	mux.HandleFunc("/api/dash/status", handleDashStatus(p, q, dashToken))
 
 	// The games queued on the PC page that are ready (or being fetched) for
 	// this paired console. Only a console with the pairing token may see them.
@@ -56,11 +57,20 @@ func registerHandlers(mux *http.ServeMux, s *store, p *pairing, q *pcQueue) {
 		fmt.Fprintf(w, "omni360-helper %d %s %s", protocol, p.ID, helperVersion)
 	})
 
+	// /health: unauthenticated liveness probe for clients on the LAN.
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprintf(w, "ok %s", helperVersion)
+	})
+
 	mux.HandleFunc("/fetch", p.requireToken(func(w http.ResponseWriter, r *http.Request) {
 		item, file := r.URL.Query().Get("item"), r.URL.Query().Get("file")
 		if item == "" || file == "" {
 			http.Error(w, "item and file are needed", http.StatusBadRequest)
 			return
+		}
+		if q != nil {
+			q.learnAuthHeader(r.Header.Get("Authorization"))
 		}
 		d, err := s.get(item, file, r.Header.Get("Authorization"))
 		if err != nil {
@@ -119,6 +129,9 @@ func registerHandlers(mux *http.ServeMux, s *store, p *pairing, q *pcQueue) {
 		if slash <= 0 {
 			http.NotFound(w, r)
 			return
+		}
+		if q != nil {
+			q.learnAuthHeader(r.Header.Get("Authorization"))
 		}
 		d, err := s.get(rest[:slash], rest[slash+1:], r.Header.Get("Authorization"))
 		if err != nil {

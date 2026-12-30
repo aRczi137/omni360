@@ -17,12 +17,38 @@
 //
 // HTTP, on port 36061:
 //
-//	GET  /hello?p=P&v=V                -> "omni360-helper 2 <id> <version>"
+//	GET  /hello?p=P&v=V[&mem_free=M&mem_total=M&temp_cpu=C&temp_gpu=C&temp_mem=C&temp_case=C]
+//	                                    -> "omni360-helper 2 <id> <version>"
+//	GET  /api/dash/status?k=TOKEN       OmniDash app: helper, console, queue and keys_saved
+//	GET  /api/dash/catalog?k=TOKEN      OmniDash app: Store catalog search/filter
+//	GET  /api/dash/queue?k=TOKEN        OmniDash app: full PC download queue
+//	POST /api/dash/queue/add?k=TOKEN    OmniDash app: queue a Store game on the PC
+//	POST /api/dash/queue/retry?k=TOKEN  OmniDash app: retry a failed PC download
+//	POST /api/dash/queue/remove?k=TOKEN OmniDash app: remove a PC queue job
+//	POST /api/dash/keys?k=TOKEN         OmniDash app: save archive.org keys on the PC
+//	                                    (the same archiveorg.json as the PC page and
+//	                                    keys learned from the paired console's /fetch)
+//	GET  /api/dash/cover?k=TOKEN&id=N   OmniDash app: scaled cover as raw RGBA
+//	GET  /api/dash/ftp/list?k=TOKEN&path=P
+//	POST /api/dash/ftp/{upload,mkdir,delete,rename}?k=TOKEN
+//	GET  /api/dash/ftp/download?k=TOKEN&path=P
+//	GET  /api/dash/games?k=TOKEN        OmniDash app: installed games from console
+//	GET  /api/dash/game_icon?k=TOKEN&idx=N
+//	GET  /api/dash/update?k=TOKEN&vc=N[&check=1][&fetch=1]
+//	                                    OmniDash app: newest GitHub release on
+//	                                    aRczi137/omnidash + verified APK on PC
+//	GET  /api/dash/update/apk?k=TOKEN   OmniDash app: download verified APK from PC
+//	POST /api/dash/update/helper?k=TOKEN
+//	                                    OmniDash app: check and install signed
+//	                                    helper self-update now, then restart
+//	                                    Console file/FTP/library routes use the
+//	                                    dash token and the console's FTP server
 //	GET  /pair/request                  -> "<request id> <code>"; asks on the PC
 //	GET  /pair/wait?r=ID                -> "<token> <id>" once allowed
 //	POST /fetch?item=I&file=F           start (or keep) a download; the
-//	                                    request's Authorization header is
-//	                                    passed to archive.org, held in memory
+//	                                    request's Authorization: LOW header is
+//	                                    passed to archive.org and, from a paired
+//	                                    console, saved to shared archiveorg.json
 //	GET  /file/<item>/<file>           the file; Range supported; waits for
 //	                                    bytes not downloaded yet
 //	GET  /status?item=I&file=F          "<size> <bytes done>"
@@ -39,6 +65,8 @@
 // -terminal prints) lets the user queue Store games while the console is off
 // (issue #157). It downloads into the same cache with archive.org keys saved on the PC; see pcfirst.go. When a
 // paired console starts, it asks /pc/queue and installs the games itself.
+// The same loopback server also serves /qr (dash_pair.go), the OmniDash QR
+// pairing page opened from the tray by "Connect phone with QR…".
 package main
 
 import (
@@ -73,6 +101,7 @@ type app struct {
 	logPath      string
 	pinned       bool   // -cache was given: the tray can't change the folder
 	pcURL        string // local page for downloading games on the PC first
+	pcQRURL      string // loopback-only QR pairing page for the OmniDash app
 	pc           *pcQueue
 	terminal     bool // -terminal was given: no tray
 }
@@ -84,6 +113,11 @@ func main() {
 	conns := flag.Int("connections", 8, "connections to Internet Archive, shared by every download")
 	cacheGB := flag.Int64("cache-gb", 50, "how much the downloads folder may hold, in GB")
 	flag.IntVar(&httpPort, "port", httpPort, "HTTP port the console reads from")
+	dashTokenFlag := flag.String("dash-token", "", "token the OmniDash app uses (default: generated and kept in the data folder)")
+	ftpHostFlag := flag.String("ftp-host", "", "console FTP host for the OmniDash app (default: the paired console's address)")
+	ftpPortFlag := flag.Int("ftp-port", 21, "console FTP port for the OmniDash app")
+	ftpUserFlag := flag.String("ftp-user", "xboxftp", "console FTP username for the OmniDash app (default xboxftp, as Omni360)")
+	ftpPassFlag := flag.String("ftp-pass", "xboxftp", "console FTP password for the OmniDash app (default xboxftp, as Omni360)")
 	showVersion := flag.Bool("version", false, "print the version and quit")
 	terminal := flag.Bool("terminal", false, "answer pairing in this terminal, with no tray or dialogs (Linux only)")
 	flag.Parse()
@@ -142,8 +176,12 @@ func main() {
 	name, _ := os.Hostname()
 	go announce(name, a.pair.ID)
 
+	dashToken := loadDashToken(*dataDir, *dashTokenFlag)
 	mux := http.NewServeMux()
-	registerHandlers(mux, a.store, a.pair, a.pc)
+	registerHandlers(mux, a.store, a.pair, a.pc, dashToken)
+	ftpCfg := dashFTPConfig{Host: *ftpHostFlag, Port: *ftpPortFlag, User: *ftpUserFlag, Pass: *ftpPassFlag}
+	registerDashExtra(mux, a.pc, dashToken, ftpCfg, a.dataDir, func() string { return a.pair.consoleStatus().Address })
+	registerDashHelperUpdateRoute(mux, dashToken, a.updates, a)
 	a.srv = &http.Server{
 		Handler:           logRequests(mux),
 		ReadHeaderTimeout: 30 * time.Second,
@@ -161,7 +199,7 @@ func main() {
 		}
 	}()
 	go a.updates.checkLoop(a)
-	startPcPage(a)
+	startPcPage(a, dashToken)
 	if a.terminal {
 		runTerminal(a)
 	}
@@ -170,7 +208,7 @@ func main() {
 
 // startPcPage serves the "Download games on this PC" page on loopback only,
 // and resumes anything queued there before this run.
-func startPcPage(a *app) {
+func startPcPage(a *app, dashToken string) {
 	q := a.pc
 	go q.run()
 
@@ -180,9 +218,11 @@ func startPcPage(a *app) {
 		log.Printf("download page couldn't start: %v", err)
 		return
 	}
-	a.pcURL = "http://" + ln.Addr().String() + "/?k=" + token
+	base := "http://" + ln.Addr().String()
+	a.pcURL = base + "/?k=" + token
+	a.pcQRURL = base + "/qr?k=" + token
 	pagePairing, pageStore = a.pair, a.store
-	srv := &http.Server{Handler: newPcMux(q, token), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: newPcMuxWithDash(q, token, dashToken, httpPort), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
 			log.Printf("download page stopped: %v", err)
@@ -215,6 +255,12 @@ func (a *app) restart(cmd *exec.Cmd) error {
 		log.Printf("restarting")
 		return syscall.Exec(cmd.Path, cmd.Args, os.Environ())
 	}
+	return restartImpl(a, cmd)
+}
+
+// restartImpl is a var so tests can observe a verified update swap without
+// quitting the test runner or touching a tray icon.
+var restartImpl = func(a *app, cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
