@@ -169,6 +169,7 @@ static bool StartsAtPowerOn();
 #define PLAY_TIME_KEY "play-time: "       // "off": don't count time played (the Guide plugin does); on unless turned off
 #define PLAY_TIME_FILE_NAME "PlayTime.txt" // the Guide plugin's count: GuidePlugin/main.cpp, beside its files
 #define GUIDE_TEMPS_KEY "guide-temps: "   // "off": hide temperatures, Title ID and TU version on the Guide's Home tab; on unless turned off
+#define GUIDE_LIVE_KEY "guide-live: "     // "yes": GuidePlugin reports telemetry to the paired helper and accepts power commands
 #define TRAINER_MENU_KEY "trainer-menu: " // "back+rb", "back+lb", "lb+rb", "back+start" or "off": (GuidePlugin/) // the in-game trainer menu shortcut
 #define HOMEBREW_MIRROR_KEY "homebrew-mirror: " // for testing: homebrew from "http://PC:8000", a folder of the repo's .7z files
 #define CREDENTIALS_FILE "game:\\ArchiveOrgKeys.txt"
@@ -3863,6 +3864,15 @@ static bool PlayTimeOn()
     char value[16];
     GetSettingsPath(PLAY_TIME_KEY, "yes", value, sizeof(value));
     return _stricmp(value, "off") != 0;
+}
+
+// Whether the Guide plugin sends live telemetry to the paired PC helper and
+// accepts restart and power-off commands from OmniDash. Off unless turned on.
+static bool GuideLiveOn()
+{
+    char value[16];
+    GetSettingsPath(GUIDE_LIVE_KEY, "off", value, sizeof(value));
+    return _stricmp(value, "yes") == 0;
 }
 
 struct PlayTimeEntry
@@ -7902,6 +7912,7 @@ enum SettingsRow
     SETTINGS_ROW_GUIDE_HOME,   // Omni360 Home in the Xbox Guide, on or off
     SETTINGS_ROW_GUIDE_TEMPS,  // temperatures, Title ID and TU version on the Guide's Home tab, on or off
     SETTINGS_ROW_PLAY_TIME,    // the Guide plugin counting time played, on or off
+    SETTINGS_ROW_GUIDE_LIVE,   // live telemetry and power controls through OmniDash, on or off
     SETTINGS_ROW_TRAINER_MENU, // the in-game trainer menu's button pair: left and right change it
     SETTINGS_ROW_SOUNDS,       // the interface's sounds, on or off
     SETTINGS_ROW_MUSIC,        // background music, on or off
@@ -17290,6 +17301,18 @@ static void ToggleGuideTemps()
         ShowMessageUI(Tr(STR_NOT_SAVED), Tr(STR_SETTINGS_TXT_COULD_NOT_BE), NULL);
 }
 
+static void ToggleGuideLive()
+{
+    const bool on = !GuideLiveOn();
+    if (!SetSettingsValue(GUIDE_LIVE_KEY, on ? "yes" : "off"))
+    {
+        ShowMessageUI(Tr(STR_NOT_SAVED), Tr(STR_SETTINGS_TXT_COULD_NOT_BE), NULL);
+        return;
+    }
+    if (on && LoadGuidePlugin(GuideHomeOn()) == GUIDE_PLUGIN_NO_DASHLAUNCH)
+        ShowAlertUI(Tr(STR_GUIDE_LIVE), Tr(STR_GUIDE_HOME_NO_DASHLAUNCH), NULL, NULL, NULL);
+}
+
 static void ToggleGamesAsk()
 {
     if (!SetSettingsValue(GAMES_ASK_KEY, GamesAskOn() ? "off" : "yes"))
@@ -19307,6 +19330,10 @@ static void BuildSettingsPage(SettingsPage &page, const Library &lib, const char
         AddSettingsControl(page, SETTINGS_CONTROL_CHECK, NULL, SETTINGS_ROW_PLAY_TIME,
                            Tr(dashLaunchHere ? STR_PLAY_TIME_HELP : STR_PLAY_TIME_HELP_NO_DASHLAUNCH));
         page.rows[page.count - 1].controls[0].on = PlayTimeOn();
+        AddSettingsRow(page, SETTINGS_VIEW_LINE, Tr(STR_GUIDE_LIVE));
+        AddSettingsControl(page, SETTINGS_CONTROL_CHECK, NULL, SETTINGS_ROW_GUIDE_LIVE,
+                           Tr(dashLaunchHere ? STR_GUIDE_LIVE_HELP : STR_GUIDE_LIVE_HELP_NO_DASHLAUNCH));
+        page.rows[page.count - 1].controls[0].on = GuideLiveOn();
         {
             static const StringId shortcutNames[TRAINER_MENU_SHORTCUTS] = {
                 STR_TRAINER_MENU_BACK_RB, STR_TRAINER_MENU_BACK_LB, STR_TRAINER_MENU_LB_RB,
@@ -19938,6 +19965,7 @@ static SettingsOutcome RunSettingsRow(SettingsRow row, int arg, Library &lib, ch
     case SETTINGS_ROW_GUIDE_HOME:   ToggleGuideHome(); break;
     case SETTINGS_ROW_GUIDE_TEMPS:  ToggleGuideTemps(); break;
     case SETTINGS_ROW_PLAY_TIME:    TogglePlayTime(); break;
+    case SETTINGS_ROW_GUIDE_LIVE:   ToggleGuideLive(); break;
     case SETTINGS_ROW_TRAINER_MENU: StepTrainerMenuShortcut(1); break;
     case SETTINGS_ROW_KEYS:         ChangeKeys(outcome); break;
     case SETTINGS_ROW_REMOVE_KEYS:  RemoveKeys(outcome); break;
@@ -38047,7 +38075,7 @@ int main()
     // time played.
     if (GuideHomeOn())
         LoadGuidePlugin();
-    else if (PlayTimeOn())
+    else if (PlayTimeOn() || GuideLiveOn())
         LoadGuidePlugin(false);
 
 
