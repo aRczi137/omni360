@@ -21,13 +21,15 @@ import (
 	"time"
 )
 
-// The helper updates itself from the newest GitHub release - the same one
-// the console updates from. The release carries the helper's version
+// This OmniDash-extended helper updates itself from the newest release in
+// aRczi137/omnidash (not JustGillin/omni360, so stock releases never overwrite
+// the phone/QR/shared-key features). The release carries the helper's version
 // (Omni360Helper-version.txt, from version.go), each platform's build, and a
-// .sig beside each made with the project's release key (tools/sign_release.py).
+// .sig beside each made with the OmniDash release key, kept off GitHub.
 // An update is installed only if its signature checks out against the public
 // key compiled in here (updatekey.go), so someone who got into the GitHub
-// account still couldn't push a program onto anyone's PC.
+// account still couldn't push a program onto anyone's PC. The same key
+// verifies OmniDash.apk before the helper serves it to a phone (dash_update.go).
 //
 // Installing swaps the program's file for the new one and starts it again:
 // Windows can't overwrite a running .exe but can rename it, so the old one is
@@ -36,7 +38,7 @@ import (
 // from what's on disk; the console fetches from archive.org for the few
 // seconds the helper is away.
 const (
-	latestReleaseURL = "https://api.github.com/repos/JustGillin/omni360/releases/latest"
+	latestReleaseURL = "https://api.github.com/repos/aRczi137/omnidash/releases/latest"
 	versionAsset     = "Omni360Helper-version.txt"
 	checkEvery       = 12 * time.Hour
 	// Installing by itself waits for this long with no downloads.

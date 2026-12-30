@@ -42,6 +42,13 @@
 //	POST /api/dash/marks/reload?k=TOKEN (restarts Omni360 via SITE EXEC, never hardware)
 //	GET  /api/dash/library/diagnose?k=TOKEN
 //	GET  /api/dash/queue/diagnose?k=TOKEN
+//	GET  /api/dash/update?k=TOKEN&vc=N[&check=1][&fetch=1]
+//	                                    OmniDash app: newest GitHub release on
+//	                                    aRczi137/omnidash + verified APK on PC
+//	GET  /api/dash/update/apk?k=TOKEN   OmniDash app: download verified APK from PC
+//	POST /api/dash/update/helper?k=TOKEN
+//	                                    OmniDash app: check and install signed
+//	                                    helper self-update now, then restart
 //	                                    Console file/FTP/library routes use the
 //	                                    dash token and the console's FTP server
 //	GET  /pair/request                  -> "<request id> <code>"; asks on the PC
@@ -183,6 +190,7 @@ func main() {
 	ftpCfg := dashFTPConfig{Host: *ftpHostFlag, Port: *ftpPortFlag, User: *ftpUserFlag, Pass: *ftpPassFlag}
 	registerDashExtra(mux, a.pc, dashToken, ftpCfg, a.dataDir, func() string { return a.pair.consoleStatus().Address })
 	registerGuideLiveRoutes(mux, a.pair, dashToken, func() string { return a.pair.consoleStatus().Address })
+	registerDashHelperUpdateRoute(mux, dashToken, a.updates, a)
 	a.srv = &http.Server{
 		Handler:           logRequests(mux),
 		ReadHeaderTimeout: 30 * time.Second,

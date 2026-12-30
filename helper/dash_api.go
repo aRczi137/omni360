@@ -393,6 +393,7 @@ func registerDashExtra(mux *http.ServeMux, q *pcQueue, dashToken string, ftpCfg 
 	}
 	registerDashMarksRoutes(mux, dashToken, fb, gs, dataDir, consoleTitle)
 	registerDashDiagRoutes(mux, dashToken, fb, gs)
+	registerDashUpdateRoutes(mux, dashToken, dataDir)
 }
 
 // --- Store cover art (downloaded and scaled on the PC, sent as raw RGBA) ---

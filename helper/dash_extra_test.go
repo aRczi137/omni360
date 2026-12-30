@@ -39,6 +39,7 @@ func TestDashExtraAuthCatalogAndQueue(t *testing.T) {
 	for _, p := range []string{
 		"/api/dash/catalog", "/api/dash/queue", "/api/dash/cover?id=0",
 		"/api/dash/ftp/list?path=/", "/api/dash/games",
+		"/api/dash/update?vc=1", "/api/dash/update/apk",
 	} {
 		r, err := http.Get(srv.URL + p)
 		if err != nil {
