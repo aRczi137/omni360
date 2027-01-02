@@ -98,7 +98,7 @@ A GOD package's header, or a folder's `default.xex`, is written last, so a copy 
 - **What it can do:** show what the console is doing, take screenshots, browse the Store and download games to this PC, and look after the games and files on the console: favourites, hidden games, names, collections, and copying, moving or deleting files. The games and files need **FTP server** turned on in Omni360. Screenshots need XBDM loaded on the console. Changes to favourites, names and collections show on the TV once Omni360 restarts, which OmniDash can do for you.
 - **Live status, restart and switch off:** turn on **Settings → In game → Live status for OmniDash** in Omni360. The phone then shows the running game, temperatures and time played, and can restart the console or switch it off, in a game or on the dashboard. Time played is saved first; the game's own progress isn't, so save in the game before you do. The phone can't switch the console back on.
 - **Internet Archive keys:** keys you enter in OmniDash are kept on this PC, as ones entered on the helper's page are. The console's keys aren't copied here.
-- **Helper updates:** OmniDash can ask the helper to update itself. It waits until nothing is downloading, and installs only Omni360's own signed updates, as it does by itself.
+- **Helper updates:** OmniDash can ask the helper to update itself. This extended build checks releases in `aRczi137/omnidash` signed with the OmniDash release key, waits until nothing is downloading, then restarts and the phone reconnects.
 
 ## If the computer goes away
 

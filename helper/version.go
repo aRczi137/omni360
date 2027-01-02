@@ -3,7 +3,8 @@ package main
 // helperVersion is this build's version: shown in the tray, sent to the
 // console in /hello, and compared with the newest release's for updates
 // (update.go). Bump it whenever helper/ changes for a release -
-// tools/release_helpers.sh reads it from here and attaches it to the release
+// work/blood-omnidash/scripts/release_dash.py reads it from here (or bumps it
+// via --helper-version) and attaches it to the release on aRczi137/omnidash
 // as Omni360Helper-version.txt, which is how a running helper learns there's
 // a newer one. The Mac app's Info.plist gets it in the macOS workflow; the
 // Windows file properties need winres/winres.json bumped to match and the
